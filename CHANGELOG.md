@@ -33,6 +33,14 @@ and resolution moves on to the next header, `traceparent`, then the generator.
 `extractInboundContext` applies the same cap (`context.maxInboundLength`) to mapped and custom
 headers, leaving the field out.
 
+### Fixed — the dependency overrides were no longer applied
+
+pnpm 10 stopped reading the `pnpm.overrides` field of `package.json`, so the security pins there
+were dead. They now live in `pnpm-workspace.yaml`, raised to clear the current advisories (all of
+them in dev tooling: changesets, vitest/vite, eslint, babel — nothing ships in the package).
+vitest goes to 4.1.12 and typescript-eslint to 8.74.0. The unused `.npmrc` pointing at GitHub
+Packages is gone.
+
 ### Migrating
 
 - A custom rule that was silently shadowed by a default one now takes effect: check its strategy.
