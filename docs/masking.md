@@ -30,18 +30,20 @@ A non-string value under a matched key (object, array, number) is fully redacted
 
 `enableDefaultRules: true` (the default) installs these. Each pattern is tested against the field
 **key** with `.test()` and the `i` flag — a **case-insensitive substring**, so `userEmail` matches
-`email` and `creditCard` matches `creditcard`. A key that does not *contain* the pattern is not
-matched: `mail` on its own is **not** an email match, and `tel` is not a phone match.
+`email`. The underscore in a multi-word term is optional, so the camelCase twin matches too:
+`creditCard`, `socialSecurityNumber`, `mobileNumber`, `connectionString`, `apiKey`. A key that does
+not *contain* the pattern is not matched: `mail` on its own is **not** an email match, and `tel` is
+not a phone match.
 
 | Pattern (source) | Strategy | Result |
 |---|---|---|
 | `email` | `EMAIL` | `j***@example.com` |
-| `phone`, `phone_number`, `mobile_number` | `PHONE` | `***-***-4567` |
-| `credit_card`, `creditcard`, `card_number`, `cardnumber`, `payment_number` | `CREDIT_CARD` | `****-****-****-1234` |
-| `ssn`, `social_security`, `security_number` | `SSN` | `***-**-6789` |
+| `phone`, `mobile_number` / `mobileNumber` | `PHONE` | `***-***-4567` |
+| `credit_card`, `card_number`, `payment_number` (each with or without `_`) | `CREDIT_CARD` | `****-****-****-1234` |
+| `ssn`, `social_security`, `security_number` (each with or without `_`) | `SSN` | `***-**-6789` |
 | `password`, `pass`, `pwd`, `secret` (`MASK_KEYS_PASSWORD`) | `PASSWORD` | `[REDACTED]` |
 | `token`, `api_key`, `auth_token`, `jwt`, `bearer`, `access_token`, `refresh_token`, `accesstoken`, `refreshtoken`, `apikey`, `key`, `private_key`, `privatekey` (`MASK_KEYS_TOKEN`) | `TOKEN` | `[REDACTED]` |
-| everything in `MASK_KEYS_ALL` not already covered — `auth`, `authorization`, `credential`, `connection_string`, `session_id`, … | `PASSWORD` | `[REDACTED]` |
+| everything in `MASK_KEYS_ALL` not already covered — `auth`, `authorization`, `credential`, `connection_string` / `connectionString`, `session_id`, … | `PASSWORD` | `[REDACTED]` |
 
 The literals live in one file, `src/sensitiveKeys.ts`, exported as `MASK_KEY_*` / `MASK_KEYS_*` (and
 bundled as `maskEnum`). Build your own rules from those constants rather than retyping the strings —
@@ -148,7 +150,10 @@ await syntropyLog.init({
 
 ## Mixing defaults with your own rules
 
-Keep the built-in defaults enabled and add your own rules on top — custom rules are appended to the defaults.
+Keep the built-in defaults enabled and add your own rules. **Custom rules are evaluated before the
+defaults** — whether passed in `rules` or added later with `addRule()` — and the first match wins, so
+a rule of yours decides its field even when a default rule also matches it. Among themselves, custom
+rules keep the order you declared. Both engines (JS and the native addon) apply the same order.
 
 ```typescript
 import { MaskingStrategy } from 'syntropylog';
@@ -158,6 +163,8 @@ masking: {
   maskChar: '*',
   rules: [
     { pattern: /myCustomKey|internalSecret/i, strategy: MaskingStrategy.PASSWORD },
+    // Overrides the default PHONE rule (`******4444`): the whole value is redacted.
+    { pattern: /phone/i, strategy: MaskingStrategy.PASSWORD },
   ],
 }
 ```

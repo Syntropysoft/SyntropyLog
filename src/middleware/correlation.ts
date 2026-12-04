@@ -17,6 +17,8 @@
  * the value comes from a header.
  */
 
+import { DEFAULT_VALUES } from '../constants';
+
 /** Default list of incoming headers checked for a correlation ID, in order. */
 export const DEFAULT_INCOMING_HEADERS: readonly string[] = Object.freeze([
   'x-trace-id',
@@ -64,6 +66,13 @@ export interface CorrelationResolveOptions {
    * `trc_${Date.now()}_${random9}` — opaque, sortable, easy to filter.
    */
   generateCorrelationId?: () => string;
+
+  /**
+   * Longest incoming ID taken, in characters. A longer header is skipped — never cut, since a
+   * cut ID would not match the caller's — and resolution moves on to the next source, ending in
+   * a generated ID. Defaults to 128 (a UUID is 36). A non-positive value disables the cap.
+   */
+  maxInboundLength?: number;
 }
 
 /**
@@ -85,6 +94,11 @@ export function traceIdFromTraceparent(
   const traceId = m[1].toLowerCase();
   if (/^0{32}$/.test(traceId)) return null;
   return traceId;
+}
+
+/** True when `value` fits the inbound cap; a non-positive cap disables it. */
+export function withinInboundLength(value: string, max: number): boolean {
+  return max <= 0 || value.length <= max;
 }
 
 /** Returns the first non-empty string value from a header record by name. */
@@ -128,10 +142,11 @@ export function resolveCorrelationId(
   options?: CorrelationResolveOptions
 ): string {
   const incoming = options?.incomingHeaders ?? DEFAULT_INCOMING_HEADERS;
+  const max = options?.maxInboundLength ?? DEFAULT_VALUES.maxInboundLength;
 
   for (const name of incoming) {
     const v = firstHeaderValue(headers, name);
-    if (v) return v;
+    if (v && withinInboundLength(v, max)) return v;
   }
 
   if (options?.parseTraceparent !== false) {

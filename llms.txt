@@ -187,6 +187,10 @@ await syntropyLog.init({
 - `MaskingStrategy`: `CREDIT_CARD | SSN | EMAIL | PHONE | PASSWORD | TOKEN | CUSTOM`. There is no
   `PARTIAL`. `spec` gives a declarative custom mask that also runs in the native engine;
   `customMask` (a JS function) forces the JS path for that logger.
+- **Order: custom rules first, then the defaults** (from `rules` or `addRule()`); first match wins, so
+  a custom rule decides its field even when a default one also matches. JS and native agree.
+- Default terms match as a case-insensitive substring of the key, the underscore optional:
+  `social_security` also matches `socialSecurityNumber`; `connection_string`, `connectionString`.
 - `getDefaultMaskingRules(options?)` returns the built-in rules so you can **spread and extend**
   instead of replacing them: `rules: [...getDefaultMaskingRules(), { pattern: /myKey/i, strategy:
   MaskingStrategy.PASSWORD }]`. It accepts `{ maskChar?, preserveLength? }`.
@@ -265,6 +269,10 @@ transport. `'*'` allows all. Context propagates through async chains via the con
 `correlationIdMiddleware` (Express) and `fastifyCorrelationHook` (Fastify) populate it from inbound
 headers, with `resolveCorrelationId`, `traceIdFromTraceparent` and `extractInboundContext` exported
 for other frameworks.
+
+Inbound values are capped at 128 characters by default (`maxInboundLength` in the middleware options
+and in `context`; `<= 0` disables it). A longer value is skipped, never cut: the resolver moves on to
+the next header, `traceparent`, then the generator; `extractInboundContext` leaves the field out.
 
 The header lists are exported too, so you can see (and override) what is read and echoed:
 

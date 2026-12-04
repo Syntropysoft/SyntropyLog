@@ -62,6 +62,17 @@ describe('config.schema / parseConfig()', () => {
       ).not.toThrow();
     });
 
+    it('should accept context.maxInboundLength, a non-positive one included', () => {
+      expect(valid({ context: { maxInboundLength: 64 } })).not.toThrow();
+      expect(valid({ context: { maxInboundLength: 0 } })).not.toThrow();
+    });
+
+    it('should reject a non-numeric context.maxInboundLength', () => {
+      expect(invalid({ context: { maxInboundLength: '128' } })).toThrow(
+        ConfigValidationError
+      );
+    });
+
     it('should accept transport descriptors with env array', () => {
       class MockTransport extends Transport {
         async execute() {}

@@ -31,6 +31,8 @@ export const DEFAULT_VALUES = {
   maskDefaultCapLength: 8,
   /** MaskingEngine: skip regex test for keys longer than this (ReDoS guard). */
   maxKeyLengthForRegex: 256,
+  /** Inbound context headers: longest value taken; longer is discarded, never cut. */
+  maxInboundLength: 128,
 } as const;
 
 export type DefaultValues = typeof DEFAULT_VALUES;

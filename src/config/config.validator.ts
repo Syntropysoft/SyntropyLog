@@ -9,6 +9,7 @@ import {
   isString,
   isBoolean,
   isPositiveInt,
+  isNumber,
   isFunction,
   isStringOrRegExp,
   isRecord,
@@ -132,6 +133,7 @@ const validateContext = object({
   inbound: optional(recordOf(recordOf(isString))),
   outbound: optional(recordOf(recordOf(isString))),
   customHeaders: optional(arrayOf(isString)),
+  maxInboundLength: optional(isNumber),
 });
 
 const validateRetentionEmission = object({

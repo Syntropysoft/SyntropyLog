@@ -153,3 +153,47 @@ describe('default constants', () => {
     ]);
   });
 });
+
+describe('resolveCorrelationId — inbound length cap', () => {
+  const overlong = 'x'.repeat(8000);
+
+  it('an id over the cap (128 by default) is not taken: a new one is generated', () => {
+    const id = resolveCorrelationId({ 'x-correlation-id': overlong });
+    expect(id).not.toContain('xxxx');
+    expect(id.length).toBeLessThanOrEqual(128);
+  });
+
+  it('a 128-character id is taken; a 129-character one is not', () => {
+    expect(resolveCorrelationId({ 'x-trace-id': 'a'.repeat(128) })).toBe(
+      'a'.repeat(128)
+    );
+    expect(resolveCorrelationId({ 'x-trace-id': 'a'.repeat(129) })).not.toBe(
+      'a'.repeat(129)
+    );
+  });
+
+  it('an overlong header falls through to the next one, not to a cut value', () => {
+    const id = resolveCorrelationId({
+      'x-trace-id': overlong,
+      'x-correlation-id': 'req-001',
+    });
+    expect(id).toBe('req-001');
+  });
+
+  it('a UUID is taken as before', () => {
+    const uuid = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    expect(resolveCorrelationId({ 'x-correlation-id': uuid })).toBe(uuid);
+  });
+
+  it('maxInboundLength is configurable, and a non-positive value disables the cap', () => {
+    expect(
+      resolveCorrelationId(
+        { 'x-trace-id': '123456789' },
+        { maxInboundLength: 8 }
+      )
+    ).not.toBe('123456789');
+    expect(
+      resolveCorrelationId({ 'x-trace-id': overlong }, { maxInboundLength: 0 })
+    ).toBe(overlong);
+  });
+});

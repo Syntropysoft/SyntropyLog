@@ -114,4 +114,60 @@ describe('extractInboundContext', () => {
       );
     });
   });
+
+  describe('inbound length cap', () => {
+    const overlong = 'x'.repeat(8000);
+
+    it('drops a mapped value over the cap (128 by default) — not cut — and keeps the rest', () => {
+      expect(
+        extract(
+          { 'x-correlation-id': overlong, 'x-trace-id': 'trace-1' },
+          SOURCE_FRONTEND,
+          BASE_CONFIG
+        )
+      ).toEqual({ [FIELD_TRACE]: 'trace-1' });
+    });
+
+    it('takes a value of exactly 128 characters, drops 129', () => {
+      expect(
+        extract(
+          { 'x-correlation-id': 'a'.repeat(128) },
+          SOURCE_FRONTEND,
+          BASE_CONFIG
+        )
+      ).toEqual({ [FIELD_CORRELATION]: 'a'.repeat(128) });
+      expect(
+        extract(
+          { 'x-correlation-id': 'a'.repeat(129) },
+          SOURCE_FRONTEND,
+          BASE_CONFIG
+        )
+      ).toEqual({});
+    });
+
+    it('drops an overlong custom header too', () => {
+      const config: ContextConfig = {
+        ...BASE_CONFIG,
+        customHeaders: ['X-Tenant-ID'],
+      };
+      expect(
+        extract({ 'x-tenant-id': overlong }, SOURCE_FRONTEND, config)
+      ).not.toHaveProperty('x_tenant_id');
+    });
+
+    it('maxInboundLength is configurable, and a non-positive value disables the cap', () => {
+      expect(
+        extract({ 'x-correlation-id': '123456789' }, SOURCE_FRONTEND, {
+          ...BASE_CONFIG,
+          maxInboundLength: 8,
+        })
+      ).toEqual({});
+      expect(
+        extract({ 'x-correlation-id': overlong }, SOURCE_FRONTEND, {
+          ...BASE_CONFIG,
+          maxInboundLength: 0,
+        })
+      ).toEqual({ [FIELD_CORRELATION]: overlong });
+    });
+  });
 });

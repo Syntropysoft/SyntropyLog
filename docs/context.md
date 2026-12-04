@@ -69,8 +69,16 @@ app.use(correlationIdMiddleware({
 
   // Custom ID generator (default: `trc_${epoch}_${random9}`).
   generateCorrelationId: () => crypto.randomUUID(),
+
+  // Longest incoming ID taken (default: 128; a UUID is 36). <= 0 disables the cap.
+  maxInboundLength: 128,
 }));
 ```
+
+**An incoming ID longer than `maxInboundLength` is skipped, not cut.** A cut ID would no longer match
+the caller's, so resolution moves on to the next header, then `traceparent`, then the generator.
+Without the cap, one header per request lets a caller put any amount of text into every log line of
+the request.
 
 ## Fastify hook
 
@@ -136,6 +144,8 @@ Worth knowing:
   service that declares neither propagates nothing.
 - **Only fields present in the current context are emitted.** A mapped field with no value in scope
   is left out rather than sent empty.
+- **Inbound values are capped.** `extractInboundContext` leaves out a mapped or custom header longer
+  than `context.maxInboundLength` (default 128, `<= 0` disables it) — left out, never cut.
 - **The two ends do not have to agree on names.** Each service declares its own map; that is what
   lets the id survive a hop into a system whose header conventions you do not control.
 - `getOutboundHeaderName(field, target?)` returns the wire name for a single field, when you need to
