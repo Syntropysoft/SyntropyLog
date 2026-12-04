@@ -8,6 +8,8 @@
  */
 
 import type { ContextConfig } from '../types';
+import { DEFAULT_VALUES } from '../constants';
+import { withinInboundLength } from '../middleware/correlation';
 
 /** Resolves a single header value from a Node.js headers object.
  *  Node lowercases all incoming header names — normalize wireName before lookup.
@@ -31,6 +33,7 @@ const resolveHeaderValue = (
  * @param source   The source name to look up in context.inbound (e.g. 'frontend', 'partner').
  * @param config   The ContextConfig from syntropyLog init (pass syntropyLog.config.context).
  * @returns        A plain { field: value } object. Empty object if source is not configured or no headers matched.
+ *                 A value longer than `config.maxInboundLength` (default 128) is left out, never cut.
  *
  * @example
  * app.use(async (req, res, next) => {
@@ -52,11 +55,13 @@ export function extractInboundContext(
 
   const inboundMap = config.inbound?.[source];
   if (!inboundMap && !config.customHeaders?.length) return result;
+  const max = config.maxInboundLength ?? DEFAULT_VALUES.maxInboundLength;
 
   if (inboundMap) {
     for (const [field, wireName] of Object.entries(inboundMap)) {
       const value = resolveHeaderValue(headers, wireName);
-      if (value !== undefined) result[field] = value;
+      if (value !== undefined && withinInboundLength(value, max))
+        result[field] = value;
     }
   }
 
@@ -64,7 +69,7 @@ export function extractInboundContext(
   if (config.customHeaders) {
     for (const headerName of config.customHeaders) {
       const value = resolveHeaderValue(headers, headerName);
-      if (value !== undefined)
+      if (value !== undefined && withinInboundLength(value, max))
         result[headerName.toLowerCase().replace(/-/g, '_')] = value;
     }
   }

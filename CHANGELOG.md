@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+Three gaps found by the .NET port (`sl4n` 1.3.0) when a consumer, stockflow, pushed its masking and
+correlation harder than our tests did. Each was the same in this reference implementation.
+
+### Fixed — a custom masking rule could never override a default one
+
+The defaults were installed first and the first matching rule wins, so a rule you wrote for a field
+the defaults also match was dead code: a custom `/phone/i` rule with `PASSWORD` still produced
+`******4444`, and the only way out was `enableDefaultRules: false` plus re-declaring every default.
+**Custom rules are now evaluated before the defaults** — passed in `rules` or added with
+`addRule()` — and keep their declared order among themselves. The native addon receives the same
+ordered list, so both engines agree (`tests/masking/MaskingEngine.precedence.test.ts` runs the
+local addon binary when one is built). Without custom rules nothing changes.
+
+### Fixed — camelCase names the defaults promised but missed
+
+The default patterns state the intent — match snake_case *and* camelCase — but every multi-word term
+had a mandatory underscore, so `socialSecurityNumber`, `mobileNumber`, `paymentNumber`,
+`connectionString` and `walletLocation` went out **in clear** while their snake_case twins were
+masked. The underscore is now optional in every default term. This masks more fields than before,
+never fewer.
+
+### Fixed — an inbound correlation header could inflate every log line
+
+`resolveCorrelationId` (and so `correlationIdMiddleware` and `fastifyCorrelationHook`) took the
+first non-empty header whatever its length: 8,000 characters in `x-correlation-id` landed on every
+line of the request. An incoming ID longer than **`maxInboundLength`** (new option, default 128; a
+UUID is 36; `<= 0` disables it) is now **skipped, not cut** — a cut ID would not match the caller's —
+and resolution moves on to the next header, `traceparent`, then the generator.
+`extractInboundContext` applies the same cap (`context.maxInboundLength`) to mapped and custom
+headers, leaving the field out.
+
+### Migrating
+
+- A custom rule that was silently shadowed by a default one now takes effect: check its strategy.
+- Fields named `socialSecurityNumber`, `mobileNumber`, `connectionString` and the like are now masked.
+- Incoming IDs over 128 characters are no longer adopted: raise `maxInboundLength` if yours are longer.
+
 ## 2.1.0
 
 ### Added — a retention window can be declared in months

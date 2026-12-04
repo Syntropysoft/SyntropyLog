@@ -95,6 +95,11 @@ export interface GetDefaultMaskingRulesOptions {
   preserveLength?: boolean;
 }
 
+/** Case-insensitive alternation of `keys` where each `_` is optional (`api_key` also matches `apiKey`). */
+function keyAlternation(keys: readonly string[]): RegExp {
+  return new RegExp(keys.map((k) => k.replace(/_/g, '_?')).join('|'), 'i');
+}
+
 /**
  * Returns the default masking rules (credit_card, ssn, email, phone, password, token).
  * Use with spread to add your own: rules: [...getDefaultMaskingRules({ maskChar: '*' }), { pattern: /myKey/i, strategy: MaskingStrategy.PASSWORD }].
@@ -106,15 +111,14 @@ export function getDefaultMaskingRules(
   const preserveLength = options.preserveLength ?? true;
   return [
     {
-      // Match snake_case AND camelCase (the `i` flag makes `creditcard` match
-      // `creditCard`, `cardnumber` match `cardNumber`, etc.).
-      pattern: /credit_card|creditcard|card_number|cardnumber|payment_number/i,
+      // snake_case and camelCase alike: the underscore is optional and `i` ignores case.
+      pattern: /credit_?card|card_?number|payment_?number/i,
       strategy: MaskingStrategy.CREDIT_CARD,
       preserveLength,
       maskChar,
     },
     {
-      pattern: /ssn|social_security|security_number/i,
+      pattern: /ssn|social_?security|security_?number/i,
       strategy: MaskingStrategy.SSN,
       preserveLength,
       maskChar,
@@ -126,19 +130,19 @@ export function getDefaultMaskingRules(
       maskChar,
     },
     {
-      pattern: /phone|phone_number|mobile_number/i,
+      pattern: /phone|mobile_?number/i,
       strategy: MaskingStrategy.PHONE,
       preserveLength,
       maskChar,
     },
     {
-      pattern: new RegExp(MASK_KEYS_PASSWORD.join('|'), 'i'),
+      pattern: keyAlternation(MASK_KEYS_PASSWORD),
       strategy: MaskingStrategy.PASSWORD,
       preserveLength,
       maskChar,
     },
     {
-      pattern: new RegExp(MASK_KEYS_TOKEN.join('|'), 'i'),
+      pattern: keyAlternation(MASK_KEYS_TOKEN),
       strategy: MaskingStrategy.TOKEN,
       preserveLength,
       maskChar,
@@ -147,7 +151,7 @@ export function getDefaultMaskingRules(
       // Catch-all for the remaining secret-type keys (auth, credential, connection
       // string, wallet, session id, …) so the rule set — the single source of truth —
       // covers everything the legacy native `sensitiveFields` list did. Redacted.
-      pattern: new RegExp(MASK_KEYS_ALL.join('|'), 'i'),
+      pattern: keyAlternation(MASK_KEYS_ALL),
       strategy: MaskingStrategy.PASSWORD,
       preserveLength,
       maskChar,
@@ -293,7 +297,13 @@ export class MaskingEngine {
       });
     }
 
-    this.rules.push(rule);
+    // Custom rules go before the defaults: first match wins, and a custom rule must
+    // decide its field even when a default one also matches it.
+    const firstDefault = rule._isDefaultRule
+      ? -1
+      : this.rules.findIndex((r) => r._isDefaultRule);
+    if (firstDefault === -1) this.rules.push(rule);
+    else this.rules.splice(firstDefault, 0, rule);
 
     // A new rule can only change the decision for keys cached as "no rule matched"
     // (first-match-wins keeps existing matches valid), but clearing everything is the

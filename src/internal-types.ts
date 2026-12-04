@@ -93,6 +93,11 @@ export type ContextConfig = {
   inbound?: Record<string, Record<string, string>>;
   outbound?: Record<string, Record<string, string>>;
   customHeaders?: string[];
+  /**
+   * Longest value taken from an inbound header, in characters (default 128; a UUID is 36). A
+   * longer value is left out, never cut. A non-positive value disables the cap.
+   */
+  maxInboundLength?: number;
 };
 
 /**
