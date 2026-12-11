@@ -37,4 +37,4 @@ SyntropyLog solves this by allowing you to:
 
 ---
 
-*For code examples and the full feature list, see [features-and-examples.md](./features-and-examples.md).*
+*For the full feature list, see the *What's in the box* table in the [README](../README.md).*

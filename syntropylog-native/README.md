@@ -38,4 +38,4 @@ The workflow [../.github/workflows/build-native.yml](../.github/workflows/build-
 ## Current phase
 
 - **Phase 0**: `ping()` — build and linking validated on Windows.
-- **Phase 1**: implement `fast_serialize(entry, config)` per [../docs/rust_phase0_design.md](../docs/rust_phase0_design.md).
+- **Phase 1**: implement `fast_serialize(entry, config)` per Phase 0 of [../docs/rust-implementation-plan.md](../docs/rust-implementation-plan.md).

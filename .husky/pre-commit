@@ -8,3 +8,5 @@ pnpm test
 pnpm run test:integration 
 
 pnpm build
+# Las redes del chasis (guarda de main, chasis-check, contexto-check, perfil-check, binarios > 10 MB).
+"$(git rev-parse --show-toplevel)/.githooks/chasis-pre-commit" || exit 1

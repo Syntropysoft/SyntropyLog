@@ -1,0 +1,46 @@
+{
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/precompact-estado.mjs\"",
+            "timeout": 10,
+            "statusMessage": "chasis: qué conservar al compactar"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-learn.mjs\"",
+            "timeout": 10,
+            "statusMessage": "chasis: ¿aterrizó un commit?"
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/costo.mjs\" --registrar",
+            "timeout": 10,
+            "statusMessage": "chasis: registrando el costo de la sesión"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/p17-fase.mjs\"",
+            "timeout": 10,
+            "statusMessage": "chasis: ¿la fase corre con lo que pide P17?"
+          }
+        ]
+      }
+    ]
+  }
+}

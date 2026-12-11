@@ -102,6 +102,7 @@ The code explains how. A comment exists for the one thing the code cannot say ab
 - Implement adapters externally
 
 ### Documentation
+- Every document is reachable from [docs/INDEX.md](docs/INDEX.md); a new one gets its line there
 - Update README files for examples
 - Add inline documentation for complex logic
 - Keep API documentation current
@@ -122,7 +123,7 @@ somebody else's repository. Treat it like the `.d.ts`:
 
 ## Release process (maintainers)
 
-Detailed guide: [docs/PREPARAR_PUBLICACION.md](docs/PREPARAR_PUBLICACION.md) (Spanish).
+Detailed guide: [docs/releasing.md](docs/releasing.md).
 
 **Feature and develop branches:** On every push and on PRs, only the **CI** workflow runs (lint, build, tests, benchmark with native addon). Nothing is published to npm. This lets you validate everything before merging into `main`.
 

@@ -681,7 +681,10 @@ assets/
 .turbo
 
 .cursor/
-.claude/
+# .claude/ se versiona: es el chasis (reglas, skills x-*, agente, hooks, settings.json). Sólo queda
+# fuera lo de cada máquina: los permisos locales y el estado de los hooks.
+.claude/settings.local.json
+.claude/.continuous-learning.state
 doc-es/contexto-general-claude.md
 
 # Native addon binaries (prebuilt per-platform, should not be committed)

@@ -135,3 +135,23 @@ jobs:
             grep "native addon" bench.log || true
             exit 1
           fi
+  chasis:
+    # Red final del chasis (chasis/perfil.md P14): corre los gates del chasis con trinquete contra la
+    # rama base — rojo sólo por lo que la rama rompe, no por la deuda que la base ya tenía. Cubre
+    # `git commit --no-verify` y el clon sin husky. Los gates del código son los jobs de arriba.
+    name: "Chasis (trinquete contra la base)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # el trinquete necesita la historia: merge-base y el commit anterior
+
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+
+      - name: Chasis gates (ratchet)
+        # En un PR, la base es la rama destino; en un push, develop (P5).
+        run: node scripts/chasis-ci.mjs --base "origin/${{ github.base_ref || 'develop' }}"
