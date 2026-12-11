@@ -1,0 +1,174 @@
+#!/bin/sh
+# chasis-kit v40
+#
+# Las redes del chasis al momento del commit — redes independientes; cada una decide por su
+# cuenta si puede correr. Una red que NO corre lo dice: el modo de falla clásico es un gate citado
+# como garantía que nunca corrió (authoring-skills §4.4 — el hook estuvo commiteado sin bit +x en
+# la implementación de referencia, y git lo salteaba con un hint que nadie lee).
+#
+# No es un hook: es lo que un hook INVOCA. El `.githooks/pre-commit` del kit sólo delega acá; un
+# repo con su propio pre-commit (o con husky) le agrega una línea en vez de fusionar a mano:
+#   "$(git rev-parse --show-toplevel)/.githooks/chasis-pre-commit" || exit 1
+# Así las redes conservan su spec (scripts/pre-commit.spec.mjs) en cualquier repo. Nació en la
+# instalación en sl4n (2026-12-04): su hook propio obligó a fusionar a mano, y el fusionado quedó
+# sin spec porque el spec probaba el pre-commit del kit tal cual.
+#
+# Argumentos:
+#   --sin-guarda-de-rama   no corre la red 0 — para el hook que ya tiene su propia guarda de main
+#                          (dos guardas con dos bypass distintos se contradicen).
+# Un argumento desconocido BLOQUEA: es un cableado roto, y uno ignorado sería una red apagada.
+#
+# Convención de códigos de los gates: 0 = ok · 1 = BLOQUEA · 2 = no pude medir (avisa y pasa —
+# medición fallida ≠ repo roto; pero decilo fuerte y pedí la corrida manual).
+# Sale 0 si todas las redes dejan pasar, 1 si alguna bloquea.
+# Bypass de emergencia: git commit --no-verify
+
+guarda_rama=1
+for arg in "$@"; do
+  case "$arg" in
+    --sin-guarda-de-rama) guarda_rama=0 ;;
+    *)
+      echo "✋ chasis-pre-commit: argumento desconocido '$arg' — revisá cómo lo invoca el hook." >&2
+      echo "   Acepta: --sin-guarda-de-rama" >&2
+      exit 1
+      ;;
+  esac
+done
+
+repo_root=$(git rev-parse --show-toplevel)
+status=0
+
+# ── 0. rama publicada: no commitear sobre main/master ────────────────────────────────────────
+# Esta red no es del chasis: viene del pre-commit GLOBAL que muchas máquinas tienen en
+# `core.hooksPath` (~/.config/git/hooks). Git NO compone los dos hooksPath — el del repo gana
+# entero — así que instalar el chasis DESACTIVA el global en silencio. Medido el 2026-08-29:
+# echeq-backend, echeq-frontend y echeq-docs llevaban días sin esa guarda y nadie lo notó.
+# Por eso el kit la reimplementa: una regla que se pierde al instalar un gate es peor que no
+# tenerla, porque nadie sabe que se fue.
+# No opina en repos sin flujo de ramas: sin `develop`, commitear en main no es un error.
+# Un hook con su propia guarda la apaga con --sin-guarda-de-rama.
+if [ "$guarda_rama" = "1" ] && [ "${GIT_ALLOW_MAIN:-}" != "1" ]; then
+  rama=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')
+  case "$rama" in
+    main|master)
+      if git show-ref --verify --quiet refs/heads/develop; then
+        echo "✋ no commitees sobre '${rama}' — este repo tiene develop." >&2
+        echo "   ${rama} es la rama publicada; se mueve por merge, no por commit directo." >&2
+        echo "   git switch develop     (git stash antes, si ya stageaste)" >&2
+        echo "   Hotfix real: GIT_ALLOW_MAIN=1 git commit …" >&2
+        exit 1
+      fi
+      ;;
+  esac
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "⚠️  pre-commit: Node no está disponible — gates del chasis SALTEADOS. Corrélos a mano." >&2
+  exit 0
+fi
+
+# ── 1. chasis-check: .claude/, .cursor/, chasis/ y hooks (huérfanos, punteros, bit +x) ─────
+# v16: la red miraba sólo .claude/ — en un repo Cursor-only chasis-check NUNCA corría desde el
+# hook (M2 del análisis 2026-10-17, reproducido con un stub que siempre bloquea y pasó igual).
+# v40: tampoco miraba chasis/, que chasis-check revisa desde v26. En un repo convergido, borrar
+# chasis/procedimientos/plan.md dejó roto el puntero de x-plan y el commit pasó (revisión del
+# 2026-12-11; caso 21). Y con `.md` en cualquier carpeta: B mira los punteros citados desde
+# cualquier archivo, y un doc nuevo puede citar un chasis/…md que no existe (caso 22).
+if [ -f "${repo_root}/scripts/chasis-check.mjs" ] && git diff --cached --name-only | grep -qE '^(\.claude/|\.cursor/|\.githooks/|scripts/|chasis/)|\.md$'; then
+  node "${repo_root}/scripts/chasis-check.mjs" >&2
+  rc=$?
+  if [ "$rc" -eq 1 ]; then
+    echo "" >&2
+    echo "✋ chasis-check en rojo — commit bloqueado (arriba está el qué)." >&2
+    status=1
+  elif [ "$rc" -ge 2 ]; then
+    echo "⚠️  chasis-check no pudo medir — dejo pasar; corré: node scripts/chasis-check.mjs" >&2
+  fi
+fi
+
+# ── 2. docs-ratchet: ¿este commit EMPEORA la bóveda? (sólo si el repo lo instaló) ────────────
+if [ -f "${repo_root}/scripts/docs-ratchet.mjs" ] && git diff --cached --name-only | grep -qE '\.md$|^(docs/|\.claude/|scripts/)'; then
+  node "${repo_root}/scripts/docs-ratchet.mjs" >&2
+  rc=$?
+  if [ "$rc" -eq 1 ]; then
+    echo "" >&2
+    echo "✋ este commit EMPEORA la bóveda — bloqueado (sólo lo NUEVO bloquea; lo preexistente no)." >&2
+    status=1
+  elif [ "$rc" -ge 2 ]; then
+    echo "⚠️  docs-ratchet no pudo medir — dejo pasar; corré: node scripts/docs-ratchet.mjs" >&2
+  fi
+fi
+
+# ── 3. contexto-check: ¿las reglas del agente afirman cosas que el repo no cumple? ──────────
+if [ -f "${repo_root}/scripts/contexto-check.mjs" ] && git diff --cached --name-only | grep -qE '^(\.cursor/|\.claude/|package\.json|scripts/)'; then
+  node "${repo_root}/scripts/contexto-check.mjs" >&2
+  rc=$?
+  if [ "$rc" -eq 1 ]; then
+    echo "" >&2
+    echo "✋ contexto-check en rojo — una regla del agente miente sobre el repo. Commit bloqueado." >&2
+    status=1
+  elif [ "$rc" -ge 2 ]; then
+    echo "⚠️  contexto-check no pudo medir — dejo pasar; corré: node scripts/contexto-check.mjs" >&2
+  fi
+fi
+
+# ── 4. perfil-check: ¿el perfil miente, tiene huecos, o la regla generada quedó vieja? ───────
+# Dispara con chasis/ (perfil, fuente de la regla, procedimientos) y con las reglas generadas
+# (.claude/rules, .cursor/rules): una regla editada a mano es lo que D tiene que atrapar (corte 1
+# paso 6, 2026-12-10). Y con las skills (.claude/skills): F compara su frontmatter con P17, y una
+# skill editada a mano es justo lo que F mira (corte 1 paso 10, anexo §8). Sin perfil-check.mjs la red
+# no existe y lo dice: no finge verde.
+if git diff --cached --name-only | grep -qE '^(chasis/|\.claude/rules/|\.cursor/rules/|\.claude/skills/)'; then
+  if [ -f "${repo_root}/scripts/perfil-check.mjs" ]; then
+    node "${repo_root}/scripts/perfil-check.mjs" >&2
+    rc=$?
+    if [ "$rc" -eq 1 ]; then
+      echo "✋ perfil-check en rojo — el perfil miente o la regla generada no es su render. Commit bloqueado." >&2
+      status=1
+    elif [ "$rc" -ne 0 ]; then
+      echo "⚠️  perfil-check no pudo medir — dejo pasar; corré: node scripts/perfil-check.mjs" >&2
+    fi
+  else
+    echo "⚠️  chasis/ o una regla stageada y no hay scripts/perfil-check.mjs: la red 4 no existe en este repo." >&2
+  fi
+fi
+
+# ── 5. binario grande: un archivo stageado > 10 MB no va a git (P11 del perfil) ─────────────
+# Lo que P11 responda cambia el límite a mano acá; el supuesto conservador es 10 MB. Se miden los
+# blobs del índice, no el disco: lo que entra al commit es lo que pesa para siempre.
+limite=$((10 * 1024 * 1024))
+grandes=$(git diff --cached --name-only --diff-filter=AM -z | tr '\0' '\n' | while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  sz=$(git cat-file -s ":$f" 2>/dev/null || echo 0)
+  if [ "$sz" -gt "$limite" ]; then echo "   $f ($((sz / 1024 / 1024)) MB)"; fi
+done)
+if [ -n "$grandes" ]; then
+  echo "✋ archivo(s) stageado(s) de más de 10 MB — git no es el lugar de un binario (P11; LFS o afuera):" >&2
+  echo "$grandes" >&2
+  status=1
+fi
+
+# ── 6. specs: ¿este commit rompe el spec de un script o de un hook del chasis? ──────────────
+# Sin CI (P14 por supuesto) era un hueco: editar scripts/perfil-check.mjs y romper su spec pasaba el
+# commit (revisión del 2026-12-11, hallazgo 3). Corre la suite entera (~16 s en el kit), sólo cuando el
+# commit toca scripts/, .githooks/ o .claude/hooks/. Sin las variables GIT_* del commit en curso: los
+# specs arman repos efímeros, y con el GIT_INDEX_FILE heredado (absoluto en `commit -a` o con ruta,
+# medido) escribirían en el índice de ESTE commit.
+# Ni NODE_TEST_CONTEXT: heredado de un runner de afuera, `node --test` le reporta a él y sale 0 en rojo
+# (medido: el caso 19 pasaba con un spec rojo).
+if git diff --cached --name-only | grep -qE '^(scripts/|\.githooks/|\.claude/hooks/)'; then
+  set -- "${repo_root}"/scripts/*.spec.mjs
+  if [ -f "$1" ]; then
+    salida=$(cd "$repo_root" && env -u NODE_TEST_CONTEXT $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/-u \1/p') node --test "$@" 2>&1)
+    if [ $? -ne 0 ]; then
+      echo "$salida" | grep -E '^not ok|^# (tests|pass|fail) ' >&2
+      echo "" >&2
+      echo "✋ specs en rojo — el commit rompe un spec del chasis. Corré: node --test scripts/*.spec.mjs" >&2
+      status=1
+    fi
+  else
+    echo "⚠️  scripts/ stageado y no hay scripts/*.spec.mjs: la red 6 no tiene qué correr." >&2
+  fi
+fi
+
+exit $status
