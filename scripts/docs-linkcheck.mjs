@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-// Fork del docs-linkcheck del kit (era v30), 2026-12-11: SyntropyLog exime de HUÉRFANOS (C)
-// lo que vive en .changeset/ y .github/ — lo consume una herramienta (changesets, GitHub), no
-// un lector, y un changeset nuevo nace sin enlaces: con el default, cada uno era rojo del ratchet.
+// chasis-kit v42
 /**
  * docs-linkcheck — ¿la bóveda tiene enlaces rotos o documentos huérfanos?
  *
@@ -22,7 +20,10 @@
  *                            están exentos: son índices/puntos de entrada, no hojas. También lo que
  *                            vive en .claude/, .cursor/ y chasis/ (v27): su entrada es la herramienta
  *                            que los carga, y tienen sus propios gates (chasis-check, contexto-check,
- *                            perfil-check). Sus enlaces rotos sí cuentan (A).
+ *                            perfil-check). Sus enlaces rotos sí cuentan (A). Y (v42) lo que vive en
+ *                            .changeset/ y .github/: lo consume una herramienta (changesets, GitHub),
+ *                            no un lector, y un changeset nace sin enlaces — con él huérfano, cada PR
+ *                            que preparaba un release era rojo del trinquete (SyntropyLog, 2026-12-11).
  *   D · HUECOS SIN MINAR   — un `{{NOMBRE}}` fuera de fence y de código inline (v30). Las llaves
  *                            dobles son huecos de INSTALACIÓN de las plantillas de `chasis/plantillas/`:
  *                            los rellena `setup.md` con los nombres de P13, y uno que quedó es una

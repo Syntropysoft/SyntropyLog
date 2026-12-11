@@ -1,4 +1,4 @@
-// chasis-kit v30
+// chasis-kit v42
 /**
  * Tests de `docs-linkcheck.mjs` — con `node:test`, contra repos Git efímeros.
  *
@@ -314,5 +314,29 @@ describe('docs-linkcheck', () => {
     assert.match(salida, /11 archivo\(s\) · 0 problema\(s\)/);
     // y la plantilla del proceso, tal cual vive en el kit, honra su propio contrato
     assert.match(fs.readFileSync(path.join(PLANTILLAS, 'proceso.md'), 'utf8'), /<!-- chasis: proceso -->/);
+  });
+
+  test('18 · lo que vive en .changeset/ y .github/ lo consume una herramienta (changesets, GitHub), no un lector: no es huérfano; sus enlaces rotos SÍ cuentan', () => {
+    // Convergencia de SyntropyLog (2026-12-11): un changeset nace sin enlaces entrantes, así que cada
+    // changeset nuevo era un huérfano nuevo y el trinquete (docs-ratchet, chasis-ci) daba rojo en todo
+    // PR que preparaba un release. Las plantillas de issue y de PR de .github/, lo mismo.
+    const sano = crearFixture({
+      'README.md': '# repo\n\n[índice](docs/INDICE.md)\n',
+      'docs/INDICE.md': '# Índice\n',
+      '.changeset/brave-lions-sing.md': '---\n"paquete": patch\n---\n\nfix: algo\n',
+      '.github/PULL_REQUEST_TEMPLATE.md': '## Qué\n',
+      '.github/ISSUE_TEMPLATE/bug_report.md': '# Bug\n',
+    });
+    const a = correr(sano);
+    assert.equal(a.code, 0, a.salida);
+    const roto = crearFixture({
+      'README.md': '# repo\n\n[índice](docs/INDICE.md)\n',
+      'docs/INDICE.md': '# Índice\n',
+      '.github/CODE_REVIEW.md': '# Review\n\n[guía](../docs/no-existe.md)\n',
+    });
+    const b = correr(roto);
+    assert.equal(b.code, 1, b.salida);
+    assert.match(b.salida, /no-existe\.md/);
+    assert.doesNotMatch(b.salida, /Huérfanos/, 'un archivo de .github/ no es huérfano aunque nadie lo enlace');
   });
 });
